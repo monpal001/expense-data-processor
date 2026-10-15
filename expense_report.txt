@@ -1,0 +1,25 @@
+            BUSINESS EXPENSE REPORT
+Generated on: 2026-10-15 01:00:21
+
+1. EXPENSE SUMMARY
+The grand total is 3668.00 MAD
+
+2. EXPENSES BY CATEGORY
+The category totals:
+Subscription: 590.00 MAD
+Transport: 450.00 MAD
+Food: 535.00 MAD
+Office: 910.00 MAD
+Utilities: 658.00 MAD
+Maintenance: 525.00 MAD
+
+3. EXPENSES ABOVE THRESHOLD
+Selected Threshold: 200.00 MAD
+Description            Amount (MAD)  Category       
+Groceries                    230.00  Food           
+ChatGPT                      220.00  Subscription   
+Internet Bill                249.00  Utilities      
+Electricity                  310.00  Utilities      
+Fuel                         350.00  Transport      
+Laptop Repair                450.00  Maintenance    
+Office Chair                 650.00  Office         

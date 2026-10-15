@@ -1,0 +1,21 @@
+description,amount,category
+Spotify,40,Subscription
+Taxi,65,Transport
+Groceries,230,Food
+ChatGPT,220,Subscription
+Bus Ticket,15,Transport
+Restaurant,120,Food
+Office Supplies,175,Office
+Internet Bill,249,Utilities
+Electricity,310,Utilities
+Coffee,25,Food
+Printer Paper,85,Office
+Fuel,350,Transport
+Cloud Hosting,150,Subscription
+Phone Bill,99,Utilities
+Laptop Repair,450,Maintenance
+Parking,20,Transport
+Software License,180,Subscription
+Cleaning Supplies,75,Maintenance
+Business Lunch,160,Food
+Office Chair,650,Office
