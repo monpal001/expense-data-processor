@@ -46,12 +46,12 @@ All fields are required. Amounts must be finite, non-negative numbers.
 ## How to Run
 
 1. Make sure Python 3 is installed.
-2. Place `expenses.csv` in the same directory as `expenses_entry.py`.
+2. Place `expenses.csv` in the same directory as `expense_entry.py`.
 3. Open a terminal in the project directory.
 4. Run the application:
 
    ```bash
-   python expenses_entry.py
+   python expense_entry.py
    ```
 
 5. When prompted, enter an expense threshold in MAD.
