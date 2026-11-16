@@ -1,5 +1,5 @@
-from expense_csv import csv_instances, CSVValidationError
-from expense_model import ExpenseEntry
+from expense_data_processor.expense_csv import csv_instances, CSVValidationError
+from expense_data_processor.expense_model import ExpenseEntry
 import pytest
 
 def test_valid_csv_loads_expense_entries(tmp_path):

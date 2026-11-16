@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools >= 77.0.3"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "expense-data-processor"
+version = "0.1.0"
+description = "A Python application that validates CSV expense data and generates reports with category totals, reimbursement summaries, and threshold-based filtering."
+requires-python = ">=3.12"
+readme = "README.md"
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["expense_data_processor*"]
+[tool.mypy]
+mypy_path = "src"

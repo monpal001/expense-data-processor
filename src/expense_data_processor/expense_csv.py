@@ -1,6 +1,6 @@
 import csv, math
 from pathlib import Path
-from expense_model import ExpenseEntry
+from .expense_model import ExpenseEntry
 
 class CSVValidationError(Exception):
         pass
