@@ -7,28 +7,33 @@ class CSVValidationError(Exception):
 
 def csv_instances(file: str | Path) -> list[ExpenseEntry]:
 
-    with open(file, 'r', encoding='UTF-8') as input_file:
-        file_dict_reader = csv.DictReader(input_file)
-        headers = file_dict_reader.fieldnames
+    try:
+        with open(file, 'r', encoding='UTF-8') as input_file:
+            file_dict_reader = csv.DictReader(input_file)
+            headers = file_dict_reader.fieldnames
 
-        if headers is None:
-            raise CSVValidationError(f"{file} is empty or missing its header row. Please add the required column headers and try again.")
-        
-        if 'description' not in headers:
-            raise CSVValidationError(f"Missing required column 'description' in {file}. Please add the column to the CSV header and try again.")  
-        if 'amount' not in headers:
-            raise CSVValidationError(f"Missing required column 'amount' in {file}. Please add the column to the CSV header and try again.")
-        if 'category' not in headers:
-            raise CSVValidationError(f"Missing required column 'category' in {file}. Please add the column to the CSV header and try again.")
-        if 'reimbursable' not in headers:
-            raise CSVValidationError(f"Missing required column 'reimbursable' in {file}. Please add the column to the CSV header and try again.")
+            if headers is None:
+                raise CSVValidationError(f"{file} is empty or missing its header row. Please add the required column headers and try again.")
+            
+            if 'description' not in headers:
+                raise CSVValidationError(f"Missing required column 'description' in {file}. Please add the column to the CSV header and try again.")  
+            if 'amount' not in headers:
+                raise CSVValidationError(f"Missing required column 'amount' in {file}. Please add the column to the CSV header and try again.")
+            if 'category' not in headers:
+                raise CSVValidationError(f"Missing required column 'category' in {file}. Please add the column to the CSV header and try again.")
+            if 'reimbursable' not in headers:
+                raise CSVValidationError(f"Missing required column 'reimbursable' in {file}. Please add the column to the CSV header and try again.")
 
-        seen_headers: set[str] = set()
-        for i in range(len(headers)):
-            if headers[i] in seen_headers:
-                raise CSVValidationError(f"Duplicate column '{headers[i]}' found in {file}. Each column header must be unique. Please correct the CSV header and try again.")
-            seen_headers.add(headers[i])
-        expenses = list(file_dict_reader)
+            seen_headers: set[str] = set()
+            for i in range(len(headers)):
+                if headers[i] in seen_headers:
+                    raise CSVValidationError(f"Duplicate column '{headers[i]}' found in {file}. Each column header must be unique. Please correct the CSV header and try again.")
+                seen_headers.add(headers[i])
+            expenses = list(file_dict_reader)
+    except UnicodeDecodeError as exc:
+        raise CSVValidationError(f"Unable to decode CSV file '{file}': invalid text encoding.") from exc
+    except csv.Error as err:
+        raise CSVValidationError(f"Unable to parse CSV file '{file}': {err}") from err
   
 
     if expenses == []:

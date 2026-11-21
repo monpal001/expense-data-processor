@@ -3,6 +3,7 @@ from expense_data_processor import expense_entry
 from expense_data_processor.expense_report import total_expenses, categories_totals, reimbursable_total, threshold_filter, report_write
 from expense_data_processor.expense_model import ExpenseEntry
 from datetime import datetime
+from unittest.mock import patch
 
 @pytest.mark.parametrize(
         "expenses,expected_total", 
@@ -184,67 +185,118 @@ def test_report_timestamp_format(test_data):
 def test_report_uses_supplied_timestamp(test_data):
     assert test_data == "Generated on: 2026-11-13 14:30:45"
 
-from unittest.mock import patch
+def test_failed_atomic_replacement(tmp_path):
+    d = tmp_path / "sub"
+    d.mkdir()
+    report_file = d / "report.txt"
+    report_file.write_text("This a report for Today's expenses", encoding="utf-8")
+    binary_data_report = report_file.read_bytes()
+    entries_file = d / "expenses.csv"
+    entries_file.write_text("description,amount,category,reimbursable\n", encoding="utf-8")
+    with entries_file.open(mode="a", encoding="utf-8") as p:
+        p.write("Spotify,40,Subscription,False\n")
+        p.write("Taxi,65,Transport,True\n")
+        p.write("Groceries,230,Food,False\n")
+    directory_content = list(d.iterdir())
 
-def test_mock_main():
-    with(
-        patch('expense_data_processor.expense_entry.expense_csv.csv_instances') as mock_instances,
-        patch('builtins.input', return_value='200') as mock_input,
-        patch('expense_data_processor.expense_entry.datetime') as mock_datetime,
-        patch('expense_data_processor.expense_entry.expense_report.report_write') as mock_report
-    ):
-        expected_entries = [
-                ExpenseEntry('Spotify',40,'Subscription',False), 
-                ExpenseEntry('Taxi',65,'Transport',True), 
-                ExpenseEntry('Groceries',230,'Food',False)
-            ]
+    with patch("expense_data_processor.expense_entry.expense_report.os.replace") as mock_replace:
+        mock_replace.side_effect = OSError("Permission denied")
 
         expected_datetime = datetime(2026, 11, 13, 14, 30, 45)
 
-        expected_threshold = 200.0
+        with pytest.raises(expense_entry.expense_report.ReportWriteError) as excinfo:
+            expense_entry.expense_report.report_write(str(report_file), expected_datetime, expense_entry.expense_csv.csv_instances(str(entries_file)), 200.0, overwrite=True)
 
-        mock_instances.return_value = expected_entries
-        mock_datetime.now.return_value = expected_datetime
-        mock_input.return_value = str(expected_threshold)
+        assert str(excinfo.value) == f"Failed to generate or save the expense report to '{str(report_file)}': Permission denied"
+        assert binary_data_report == report_file.read_bytes()
+        assert set(directory_content) == set(d.iterdir())
+        mock_replace.assert_called_once()
+        assert isinstance(excinfo.value.__cause__, OSError)
 
-        expense_entry.main()
-        
-        mock_report.assert_called_once_with("expense_report.txt", expected_datetime, expected_entries, expected_threshold)
+def test_synchronization_failure(tmp_path):
+    d = tmp_path / "sub"
+    d.mkdir()
+    report_file = d / "report.txt"
+    report_file.write_text("This a report for Today's expenses", encoding="utf-8")
+    binary_data_report = report_file.read_bytes()
+    entries_file = d / "expenses.csv"
+    entries_file.write_text("description,amount,category,reimbursable\n", encoding="utf-8")
+    with entries_file.open(mode="a", encoding="utf-8") as p:
+        p.write("Spotify,40,Subscription,False\n")
+        p.write("Taxi,65,Transport,True\n")
+        p.write("Groceries,230,Food,False\n")
+    directory_content = list(d.iterdir())
 
-        mock_instances.assert_called_once_with("expenses.csv")
-
-        mock_datetime.now.assert_called_once_with()
-
-def test_main_csv_validation_error(capsys):
-    with(
-        patch('expense_data_processor.expense_entry.expense_csv.csv_instances') as mock_instances, 
-        patch('expense_data_processor.expense_entry.expense_report.report_write') as mock_report
-    ):
-        mock_instances.side_effect = expense_entry.expense_csv.CSVValidationError(
-            "The CSV file contains no expense records. Please add at least one valid expense and try again."
-        )
-
-        with pytest.raises(SystemExit) as exc_info:
-            expense_entry.main()
-
-        captured = capsys.readouterr()
-
-        assert exc_info.value.code == 1
-        assert captured.out == "Error: The CSV file contains no expense records. Please add at least one valid expense and try again.\n"
-        mock_report.assert_not_called()
-
-def test_main_csv_file_not_found(capsys):
     with( 
-        patch('expense_data_processor.expense_entry.expense_csv.csv_instances') as mock_instances,
-        patch('expense_data_processor.expense_entry.expense_report.report_write') as mock_report
+        patch("expense_data_processor.expense_entry.expense_report.os.fsync") as mock_fsync,
+        patch("expense_data_processor.expense_entry.expense_report.os.replace") as mock_replace
     ):
-        mock_instances.side_effect = FileNotFoundError
+        mock_fsync.side_effect = OSError("Failed to synchronize report data")
 
-        with pytest.raises(SystemExit) as exc_info:
-            expense_entry.main()
+        expected_datetime = datetime(2026, 11, 13, 14, 30, 45)
 
-        captured = capsys.readouterr()
+        with pytest.raises(expense_entry.expense_report.ReportWriteError) as excinfo:
+            expense_entry.expense_report.report_write(str(report_file), expected_datetime, expense_entry.expense_csv.csv_instances(str(entries_file)), 200.0)
 
-        assert exc_info.value.code == 1
-        assert captured.out.strip() == "expenses.csv was not found. Please ensure the file exists in the correct directory and try again."
-        mock_report.assert_not_called()
+        assert str(excinfo.value) == f"Failed to generate or save the expense report to '{str(report_file)}': Failed to synchronize report data"
+        assert binary_data_report == report_file.read_bytes()
+        assert set(directory_content) == set(d.iterdir())
+        mock_fsync.assert_called_once()
+        mock_replace.assert_not_called()
+
+def test_no_overwrite_atomic_collision(tmp_path):
+    d = tmp_path / "sub"
+    d.mkdir()
+    input_file = d / "expenses.csv"
+    output_file = d / "report.txt"
+    input_file.write_text(
+        "description,amount,category,reimbursable\n"
+        "Spotify,40,Subscription,False\n"
+        "Taxi,65,Transport,True\n"
+        "Groceries,230,Food,False\n", encoding="utf-8")
+    output_file.write_text("Hello, world!\n", encoding="utf-8")
+    binary_data_output = output_file.read_bytes()
+    directory_content = list(d.iterdir())
+
+    with( 
+        patch("expense_data_processor.expense_entry.expense_report.os.link") as mock_link,
+        patch("expense_data_processor.expense_entry.expense_report.os.replace") as mock_replace
+    ):
+        mock_link.side_effect = FileExistsError(f"Output report '{output_file}' already exists. Use --overwrite to replace it.")
+
+        expected_datetime = datetime(2026, 11, 13, 14, 30, 45)
+
+        with pytest.raises(expense_entry.expense_report.ReportWriteError) as excinfo:
+            expense_entry.expense_report.report_write(str(output_file), expected_datetime, expense_entry.expense_csv.csv_instances(str(input_file)), 200.0, overwrite=False)
+
+        assert str(excinfo.value) == f"Output report '{output_file}' already exists. Use --overwrite to replace it."
+        assert isinstance(excinfo.value.__cause__, FileExistsError)
+        assert binary_data_output == output_file.read_bytes()
+        assert set(directory_content) == set(d.iterdir())
+        mock_link.assert_called_once()
+        mock_replace.assert_not_called()
+
+def test_no_overwrite_real_file_collision(tmp_path):
+    d = tmp_path / "sub"
+    d.mkdir()
+    input_file = d / "expenses.csv"
+    output_file = d / "report.txt"
+    input_file.write_text(
+        "description,amount,category,reimbursable\n"
+        "Spotify,40,Subscription,False\n"
+        "Taxi,65,Transport,True\n"
+        "Groceries,230,Food,False\n", encoding="utf-8")
+    output_file.write_text("Hello, world!\n", encoding="utf-8")
+    binary_data_input = input_file.read_bytes()
+    binary_data_output = output_file.read_bytes()
+    directory_content = list(d.iterdir())
+
+    expected_datetime = datetime(2026, 11, 13, 14, 30, 45)
+
+    with pytest.raises(expense_entry.expense_report.ReportWriteError) as excinfo:
+        expense_entry.expense_report.report_write(str(output_file), expected_datetime, expense_entry.expense_csv.csv_instances(str(input_file)), 200.0, overwrite=False)
+
+    assert isinstance(excinfo.value.__cause__, FileExistsError)
+    assert binary_data_output == output_file.read_bytes()
+    assert set(directory_content) == set(d.iterdir())
+    assert binary_data_input == input_file.read_bytes()

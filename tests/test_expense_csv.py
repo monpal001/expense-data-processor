@@ -1,6 +1,6 @@
 from expense_data_processor.expense_csv import csv_instances, CSVValidationError
 from expense_data_processor.expense_model import ExpenseEntry
-import pytest
+import pytest, csv
 
 def test_valid_csv_loads_expense_entries(tmp_path):
     d = tmp_path / "sub"
@@ -228,3 +228,42 @@ def test_csv_with_surplus_fields(tmp_path):
 
     with pytest.raises(CSVValidationError):
         csv_instances(p)
+
+def test_invalid_utf_8_encoding(tmp_path):
+    d = tmp_path / "sub"
+    d.mkdir()
+    p = d / "invalid.csv"
+    p.write_bytes(
+        b"description,amount,category,reimbursable\n"
+        b"Taxi,\xff,Transport,True\n"
+    )
+
+    with pytest.raises(CSVValidationError) as excinfo:
+        csv_instances(p)
+
+    assert str(excinfo.value) == f"Unable to decode CSV file '{str(p)}': invalid text encoding."
+    assert isinstance(excinfo.value.__cause__, UnicodeDecodeError)
+
+def test_csv_parser_failure(tmp_path):
+    d = tmp_path / "sub"
+    d.mkdir()
+    p = d / "invalid.csv"
+    p.write_text(
+        "description,amount,category,reimbursable\n"
+        "Taxiiiiiiiiiiiiiiiiii,100,Transport,True\n",
+        encoding="utf-8"
+    )
+
+    original_limit = csv.field_size_limit()
+
+    try:
+        csv.field_size_limit(20)
+
+        with pytest.raises(CSVValidationError) as excinfo:
+            csv_instances(p)
+
+    finally:
+        csv.field_size_limit(original_limit)
+
+    assert str(excinfo.value) == f"Unable to parse CSV file '{p}': field larger than field limit (20)"
+    assert isinstance(excinfo.value.__cause__, csv.Error)

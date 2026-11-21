@@ -4,29 +4,29 @@ A Python application that reads business expenses from a CSV file, validates exp
 
 The project demonstrates Python fundamentals, object-oriented programming, modular application design, input validation, automated testing, and Python packaging.
 
-**Last updated:** November 16, 2026 — Day 23 packaging update.
+**Last updated:** November 21, 2026 — Day 24 command-line interface and report safety.
 
 ## Features
 
-- Read and process expense records from a CSV file.
+- Choose the input CSV and output report on the command line. The application runs without interactive prompts.
 - Represent individual expenses using an `ExpenseEntry` class.
 - Validate CSV headers, records, and expense values.
 - Calculate the grand total of all expenses.
 - Group expenses by category and calculate category totals.
 - Calculate reimbursable and non-reimbursable expense totals.
-- Filter expenses exceeding a user-defined threshold.
+- Filter expenses above a configurable threshold (default 200 MAD).
 - Generate a formatted text report with a generation timestamp.
-- Handle common invalid inputs with descriptive error messages.
-- Verify calculations, CSV validation, timestamp behavior, and mocked application workflows with automated tests.
+- Publish the completed report atomically, protect the input file, and require explicit permission to replace an existing report.
+- Verify calculations, CSV validation, report timestamps, and CLI behavior with unit and subprocess integration tests.
 - Install the application as a package and run it using Python's `-m` option.
 
 ## Requirements
 
-- Python 3. The Day 23 development environment used Python 3.12.10.
+- Python 3 (the documented development environment used Python 3.12.10).
 - `pip` for installation.
 - `pytest` and `mypy` for development and verification.
 
-The application has no third-party runtime dependencies. It uses Python's standard library, including `csv`, `math`, `sys`, and `datetime`. Build and development tools are separate from runtime dependencies.
+The application has no third-party runtime dependencies. It uses Python's standard library, including `argparse`, `csv`, `math`, `datetime`, and `os`. Build and development tools are separate from runtime dependencies.
 
 ## Project Structure
 
@@ -43,8 +43,7 @@ day20_expense_data_processor/
 │       ├── expense_model.py
 │       └── expense_report.py
 ├── tests/
-├── expenses.csv
-├── expense_report.txt          # Generated when the application runs
+├── expenses.csv                # Sample input for the commands below
 └── README.md
 ```
 
@@ -54,13 +53,13 @@ day20_expense_data_processor/
 |---|---|
 | `pyproject.toml` | Package metadata, build configuration, and tool configuration |
 | `src/expense_data_processor/__init__.py` | Identifies the application package |
-| `src/expense_data_processor/expense_entry.py` | Main application workflow, user input, and report generation |
+| `src/expense_data_processor/expense_entry.py` | Command-line parsing, path checks, and application workflow |
 | `src/expense_data_processor/expense_csv.py` | CSV loading, validation, and conversion into expense objects |
 | `src/expense_data_processor/expense_model.py` | `ExpenseEntry` class definition |
-| `src/expense_data_processor/expense_report.py` | Expense calculations and filtering |
+| `src/expense_data_processor/expense_report.py` | Expense calculations, filtering, and atomic report writing |
 | `tests/test_expense_csv.py` | Automated CSV validation tests |
 | `tests/test_expense_report.py` | Automated business-logic tests |
-| `tests/` | Complete test suite, including timestamp and mocked workflow coverage |
+| `tests/test_expense_entry.py` | CLI behavior and subprocess integration tests |
 
 The application separates data loading, validation, calculation, and report generation into dedicated modules. Package imports use the `expense_data_processor` namespace.
 
@@ -83,7 +82,7 @@ source .venv/bin/activate
 On Windows PowerShell:
 
 ```powershell
-.venv\Scripts\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 ```
 
 If your system uses `python3` instead of `python`, use `python3` to create the environment. The following commands use the active environment's `python`.
@@ -106,7 +105,7 @@ python -m pip install pytest mypy
 
 ## Input Format
 
-The application reads a file named `expenses.csv` from the **current working directory**.
+Pass the path to a UTF-8 CSV file with `--input`.
 
 The CSV file must contain the following four required columns, using these exact names:
 
@@ -141,23 +140,32 @@ Invalid expense records are rejected with descriptive validation errors.
 
 ## How to Run
 
-After installing the package:
-
-1. Place `expenses.csv` in the project root.
-2. Open a terminal in that directory and activate your virtual environment.
-3. Run the application:
+With the package installed and your virtual environment active, run the following command from the directory containing the example CSV. Choose a new filename for the report.
 
 ```bash
-python -m expense_data_processor.expense_entry
+python -m expense_data_processor.expense_entry --input expenses.csv --output expense_report.txt
 ```
 
-4. When prompted, enter a non-negative, finite expense threshold in MAD.
+| Argument | Required | Meaning |
+|---|---|---|
+| `--input PATH` | Yes | UTF-8 expense CSV to read |
+| `--output PATH` | Yes | Destination for the text report |
+| `--threshold AMOUNT` | No | Include expenses strictly above this amount in the filtered section. Defaults to 200 MAD. |
+| `--overwrite` | No | Allow replacement of an existing report at the output path. The input file is always protected. |
 
-The application processes the expense records and generates `expense_report.txt` in the current working directory.
+Both paths can be absolute or relative to the current working directory. Quote paths that contain spaces. All options are supplied on the command line.
 
-Run the module by its package name as shown above. The current entry point is `expense_data_processor.expense_entry`.
+To regenerate the same report with a threshold of 240 MAD, explicitly authorize replacement. With the sample CSV, only Internet Bill (249 MAD) appears in the filtered section. The totals still include all four expenses.
 
-Installing the package makes its code importable; it does not change where the application looks for `expenses.csv`. If you run it from another directory, that directory must contain the input file and will receive the generated report.
+```bash
+python -m expense_data_processor.expense_entry --input expenses.csv --output expense_report.txt --threshold 240 --overwrite
+```
+
+To display the command-line help, run:
+
+```bash
+python -m expense_data_processor.expense_entry --help
+```
 
 ## Generated Report
 
@@ -179,7 +187,7 @@ Lists expenses whose amounts exceed the user-defined threshold, including releva
 
 Calculates separate totals for expenses marked as reimbursable and non-reimbursable.
 
-Monetary values are displayed in MAD with two decimal places. This formatting does not guarantee exact decimal arithmetic; see Known Limitations.
+Monetary values are displayed in MAD with two decimal places. For the example CSV, the grand total is 584.00 MAD, of which 314.00 MAD is reimbursable and 270.00 MAD is non-reimbursable.
 
 ## Error Handling
 
@@ -197,17 +205,26 @@ The CSV loader handles:
 - Non-numeric, negative, or non-finite expense amounts, including `NaN` and infinity.
 - Invalid reimbursable values.
 
-Invalid expense data raises `CSVValidationError` with a message describing the validation failure. Missing input files are handled separately through `FileNotFoundError`.
+Invalid expense data raises `CSVValidationError`. The loader also converts invalid UTF-8 (`UnicodeDecodeError`) and errors raised by the CSV parser (`csv.Error`) into descriptive `CSVValidationError` messages. A missing input file is handled separately through `FileNotFoundError`. These failures occur before report publication.
 
-### Threshold Validation
+### Command-Line Validation
 
-The application rejects non-numeric, negative, and non-finite threshold inputs. It requests another threshold when invalid input is provided.
+Missing required arguments and invalid threshold values are command-line errors. For example, a negative amount, `NaN`, or infinity is rejected. `argparse` prints a diagnostic and exits with status 2. To correct the arguments, rerun the command.
+
+### Input and Output File Identity
+
+The application rejects an output path that refers to the input file, even with `--overwrite`. This includes the same pathname, an equivalent relative or absolute path, and an existing symbolic link or hard link to the input.
 
 ### Report Generation
 
-CSV validation occurs before the report output file is opened. Consequently, CSV validation failures do not overwrite an existing report.
+After validating the CSV, the writer creates a temporary file in the destination directory, writes the report, flushes the Python buffer, and calls `os.fsync()` on the temporary file. Only then does it publish the completed report at the requested output path.
 
-Report writing is not currently atomic. A filesystem or write failure during report generation may leave the existing report truncated or incomplete.
+| Overwrite permission | Publication behavior |
+|---|---|
+| Default | `os.link()` creates the output name as a hard link to the completed file. If the name already exists, publication fails and preserves the existing file. This also protects a file created by another process while the report was being written. |
+| `--overwrite` | `os.replace()` atomically moves the completed file into place, replacing any existing report at that path. |
+
+Expected write and publication failures are reported through `ReportWriteError`. A failure before publication leaves any existing report intact. The writer attempts to remove any remaining temporary file after both success and failure. The default publication method requires hard-link support on the destination filesystem.
 
 ## Automated Testing
 
@@ -232,7 +249,7 @@ The suite covers:
 - Report timestamp behavior.
 - Application workflow behavior using mocks.
 
-Tests use parameterization, fixtures, temporary files, exception assertions, and mocking. Timestamp and mocked workflow coverage extend the earlier CSV and business-logic tests. Mocked workflow tests exercise application behavior with controlled dependencies; they do not establish complete end-to-end coverage of the installed application.
+Tests use parameterization, fixtures, temporary files, exception assertions, and mocking. Subprocess integration tests launch the module with command-line arguments and exercise report generation with real input and output files. The suite also covers argument validation, input/output file identity, overwrite authorization, CSV decoding and parser failures, report preservation on write failures, and temporary-file cleanup.
 
 ### Run All Tests
 
@@ -240,17 +257,21 @@ Tests use parameterization, fixtures, temporary files, exception assertions, and
 python -m pytest -v
 ```
 
-**Latest verified result from the completed Day 23 checks: 47 passing tests.** Execution time varies by environment.
+**Verified Day 24 result (November 20, 2026):** 66 passed in 3.49s.
 
 ### Static Type Checking
 
-Run mypy against both the application package and the tests:
+Run mypy against the application source:
 
 ```bash
-python -m mypy src/expense_data_processor tests
+python -m mypy src
 ```
 
-**Latest verified Day 23 result: no mypy errors.**
+Verified Day 24 output:
+
+```text
+Success: no issues found in 5 source files
+```
 
 The package's source path is configured for mypy in `pyproject.toml`:
 
@@ -263,7 +284,7 @@ Use the same virtual environment for installation, execution, testing, and type 
 
 ## Known Limitations
 
-The application is a learning project and is not currently intended for production financial accounting. The following limitations remain after the Day 23 packaging work.
+The application is a learning project. The following limitations matter when interpreting reports or reusing the model.
 
 ### 1. Floating-Point Monetary Precision
 
@@ -281,43 +302,19 @@ Individual amounts are checked for finite values, but accumulated totals are not
 
 The CSV parser uses permissive parsing behavior and may accept certain malformed quoted fields.
 
-**Planned improvement:** Introduce strict CSV parsing and handle parser errors with descriptive validation messages.
+**Planned improvement:** Enable strict CSV parsing to reject malformed quoting that the current parser accepts.
 
-### 4. Incomplete Filesystem and Encoding Error Handling
-
-Some decoding, file-reading, permission, and report-writing failures may produce unhandled exceptions.
-
-**Planned improvement:** Handle expected input/output failures at the appropriate application boundaries.
-
-### 5. Non-Atomic Report Writing
-
-Report generation writes directly to the destination file. If writing fails after the file has been opened, an existing report may be overwritten or left incomplete. Validating the CSV before opening the report protects against CSV validation failures, but not subsequent write failures.
-
-**Planned improvement:** Write reports to a temporary file and replace the destination only after successful completion.
-
-### 6. Untrusted Text in Reports
+### 4. Untrusted Text in Reports
 
 Expense descriptions and categories may contain embedded newline or control characters. These values can interfere with report formatting or make the output misleading.
 
 **Planned improvement:** Escape or restrict control characters when rendering text reports.
 
-### 7. Model-Level Validation
+### 5. Model-Level Validation
 
 The `ExpenseEntry` class relies on the CSV loader to validate incoming data. Objects created directly outside the CSV workflow are not guaranteed to satisfy the same validation rules.
 
 **Planned improvement:** Consider enforcing data invariants at object construction if the model is reused by other application components.
-
-### 8. Incomplete End-to-End Coverage
-
-Automated coverage now includes timestamp behavior and mocked application workflows alongside CSV validation and business logic. These tests do not fully verify the installed application as a separate process with real terminal input and real filesystem operations throughout the workflow.
-
-**Planned improvement:** Add end-to-end tests for module execution, interactive input, generated report contents, and report preservation under relevant failure conditions.
-
-### 9. Fixed File Paths and Interactive Input
-
-The application expects `expenses.csv` in the current working directory and writes `expense_report.txt` there. It prompts interactively for the threshold; configurable command-line input paths are not part of the completed Day 23 implementation.
-
-**Planned improvement:** Introduce command-line configuration on Day 24, beginning with the CSV input path, and prepare the application for shell automation.
 
 ## Technologies and Concepts Used
 
@@ -327,13 +324,14 @@ The application expects `expenses.csv` in the current working directory and writ
 - Python packaging with a `src/` layout and `pyproject.toml`
 - Editable installation with `pip`
 - Module execution with `python -m`
-- CSV processing and file I/O
+- Command-line argument parsing with `argparse`
+- CSV processing and atomic report publication
 - Dictionaries and data aggregation
 - Exception handling and input validation
 - Type hints and mypy static type checking
 - Pytest and parameterized testing
 - Fixtures and temporary test files
-- Mocking and timestamp testing
+- Mocking, timestamp testing, and subprocess integration tests
 - Test-driven development (TDD)
 - AI-assisted code review
 - Git version control
@@ -342,6 +340,6 @@ The application expects `expenses.csv` in the current working directory and writ
 
 This project was developed as a practical Python software engineering exercise. Its objectives are to build a functional expense-processing application, separate responsibilities into reusable modules, implement defensive input validation, and develop automated testing and packaging skills.
 
-During development, automated tests were used to verify business logic, validate CSV inputs, and reproduce and correct a confirmed surplus-field validation defect. Day 23 added the packaged `src/` layout, editable installation, package-based execution, and expanded automated verification.
+During development, automated tests were used to verify business logic, validate CSV inputs, and reproduce and correct a confirmed surplus-field validation defect. Day 23 added the packaged `src/` layout, editable installation, package-based execution, and expanded automated verification. Day 24 added a non-interactive CLI, input-file protection, atomic report publication, and subprocess tests for the command-line workflow.
 
 The project demonstrates the progression from writing functional code to testing, packaging, reviewing, and improving its reliability. Further hardening is required before using the application for production financial reporting.
