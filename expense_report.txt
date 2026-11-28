@@ -1,5 +1,5 @@
             BUSINESS EXPENSE REPORT
-Generated on: 2026-11-16 18:35:46
+Generated on: 2026-11-23 11:12:09
 
 1. EXPENSE SUMMARY
 The grand total is 3668.00 MAD

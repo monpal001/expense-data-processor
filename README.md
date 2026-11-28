@@ -4,7 +4,7 @@ A Python application that reads business expenses from a CSV file, validates exp
 
 The project demonstrates Python fundamentals, object-oriented programming, modular application design, input validation, automated testing, and Python packaging.
 
-**Last updated:** November 21, 2026 — Day 24 command-line interface and report safety.
+**Last updated:** November 28, 2026 — Day 25 Bash automation and operational logging.
 
 ## Features
 
@@ -19,6 +19,7 @@ The project demonstrates Python fundamentals, object-oriented programming, modul
 - Publish the completed report atomically, protect the input file, and require explicit permission to replace an existing report.
 - Verify calculations, CSV validation, report timestamps, and CLI behavior with unit and subprocess integration tests.
 - Install the application as a package and run it using Python's `-m` option.
+- Run the same Python application through a Bash wrapper that selects the project interpreter and appends diagnostics and outcomes to a project log.
 
 ## Requirements
 
@@ -28,6 +29,8 @@ The project demonstrates Python fundamentals, object-oriented programming, modul
 
 The application has no third-party runtime dependencies. It uses Python's standard library, including `argparse`, `csv`, `math`, `datetime`, and `os`. Build and development tools are separate from runtime dependencies.
 
+The optional shell wrapper requires Bash, the standard Unix utilities `dirname`, `date`, and `tee`, and an executable Python interpreter at `.venv/bin/python` beside the script. Install the package in that environment using the installation steps below. The wrapper must be able to create or append to `expense_errors.log` in the project directory. ShellCheck is a development tool for checking the wrapper.
+
 ## Project Structure
 
 The application uses a `src/` package layout. Key files and directories are:
@@ -35,6 +38,9 @@ The application uses a `src/` package layout. Key files and directories are:
 ```text
 day20_expense_data_processor/
 ├── pyproject.toml
+├── run_expense_report.sh       # Bash entry point
+├── .venv/bin/python           # Local interpreter created during setup
+├── expense_errors.log         # Operational log created when needed
 ├── src/
 │   └── expense_data_processor/
 │       ├── __init__.py
@@ -52,6 +58,7 @@ day20_expense_data_processor/
 | File or directory | Responsibility |
 |---|---|
 | `pyproject.toml` | Package metadata, build configuration, and tool configuration |
+| `run_expense_report.sh` | Locates the project interpreter, checks arguments and paths, runs Python, and logs the outcome |
 | `src/expense_data_processor/__init__.py` | Identifies the application package |
 | `src/expense_data_processor/expense_entry.py` | Command-line parsing, path checks, and application workflow |
 | `src/expense_data_processor/expense_csv.py` | CSV loading, validation, and conversion into expense objects |
@@ -140,6 +147,8 @@ Invalid expense records are rejected with descriptive validation errors.
 
 ## How to Run
 
+### Python CLI
+
 With the package installed and your virtual environment active, run the following command from the directory containing the example CSV. Choose a new filename for the report.
 
 ```bash
@@ -166,6 +175,58 @@ To display the command-line help, run:
 ```bash
 python -m expense_data_processor.expense_entry --help
 ```
+
+### Day 25 Bash Wrapper
+
+From the project root, use `./run_expense_report.sh INPUT.csv OUTPUT.txt [THRESHOLD] [--overwrite]`. Supply two to four arguments. The input and output paths must be nonempty. Give the threshold as a positional value in MAD. Python checks that it is numeric, finite, and at least zero. If supplied, `--overwrite` must be last.
+
+| To generate a report | Command |
+|---|---|
+| Use the default threshold of 200 MAD | `./run_expense_report.sh expenses.csv report.txt` |
+| Use a threshold of 240 MAD and write a new report | `./run_expense_report.sh expenses.csv report-240.txt 240` |
+| Replace the first report using the default threshold | `./run_expense_report.sh expenses.csv report.txt --overwrite` |
+| Replace the first report using a custom threshold | `./run_expense_report.sh expenses.csv report.txt 240 --overwrite` |
+
+The wrapper locates its own directory and invokes that directory's `.venv/bin/python` directly. Once the package is installed there, you can run the wrapper without activating the environment. Relative input and output paths resolve from your current directory. For example, from a directory containing `November expenses.csv`, substitute the actual path to your project below.
+
+```bash
+"/path/to/day20_expense_data_processor/run_expense_report.sh" "November expenses.csv" "November report.txt"
+```
+
+### Operational Logging
+
+Every run that reaches Python opens `expense_errors.log` beside the wrapper in append mode. The wrapper sends Python's stdout and stderr to that file. After Python exits, the wrapper records its status, appends a timestamped outcome, and closes the log descriptor. A logged success is also printed to stdout. A logged failure is summarized on stderr with the Python exit code. To diagnose a failed run, read the lines immediately before its failure summary.
+
+```bash
+# Run from the project root, including after a run started elsewhere.
+tail -n 20 expense_errors.log
+```
+
+Outcome entries use the wrapper's start time, including the local UTC offset. The following lines illustrate the format.
+
+```text
+2026-11-28 10:15:00 +0100: Success
+2026-11-28 10:17:00 +0100:Failure, exit code: 2
+```
+
+The wrapper checks the interpreter, resolves paths, and checks for log collisions before writing to the log. Failures at those stages go to stderr. A wrapper argument error goes to stderr and is also appended to the log if writable. If the log cannot be opened before Python starts, the wrapper reports the error on stderr and stops.
+
+### Filesystem Safeguards
+
+- Before opening the log, the wrapper resolves the input, output, and log paths with Python's `os.path.realpath()`. It checks existing file identity with Bash's `-ef` to catch hard links, and compares resolved names case-insensitively to catch equivalent paths even before a file exists. This protects the CSV from log appends and the log from report replacement, including through symbolic links.
+- Python checks whether the report and CSV refer to the same file and enforces the overwrite policy during publication. `--overwrite` authorizes replacing an existing report only. The [report generation details](#report-generation) describe how the completed file is published.
+
+### Wrapper Exit Statuses
+
+| Status | When it occurs | What to check |
+|---|---|---|
+| `0` | Python generated the report and the wrapper wrote the success entry. | The output path contains the completed report. |
+| `1` | Wrapper setup, path protection, positional argument validation, or opening the log failed. | Read stderr. Python did not start the expense-processing workflow. |
+| `1` | Python reported an application failure, such as a missing CSV or an existing report without overwrite permission. | Read the Python diagnostic in the operational log. |
+| `2` | Python rejected a CLI argument, such as a nonnumeric threshold. | Read the argument diagnostic in the log and correct the value. |
+| `1` after Python succeeded | The report was generated, but writing the final success entry failed. | Read stderr and inspect the output before retrying. The report has already been published. |
+
+If Python exits unsuccessfully, the wrapper preserves its original nonzero status even if the final log write also fails. In that case stderr reports both failures, and the log may contain Python's diagnostic without a final outcome entry.
 
 ## Generated Report
 
@@ -282,6 +343,18 @@ mypy_path = "src"
 
 Use the same virtual environment for installation, execution, testing, and type checking. Passing tests and static analysis checks do not guarantee the absence of untested defects.
 
+### Day 25 Verification Results
+
+| Check | Recorded result |
+|---|---|
+| Manual shell regression checks | 29 of 29 passed |
+| Python tests · `python -m pytest -q` | 66 passed in 2.48s |
+| Python type checking · `python -m mypy src` | Success: no issues found in 5 source files |
+| ShellCheck 0.11.0 · `shellcheck run_expense_report.sh` | Clean, zero diagnostics |
+| Native Bash syntax · `/bin/bash -n run_expense_report.sh` | Clean, exit status 0 |
+
+The manual checks covered argument handling, filesystem collisions, running from another directory, quoted paths containing spaces, and preservation of log history. Fault-injection checks on a temporary copy of the wrapper forced the final log write to fail after Python exited. The observed wrapper statuses were `1` after a successful report, `1` after an application failure, and `2` after a Python argument error.
+
 ## Known Limitations
 
 The application is a learning project. The following limitations matter when interpreting reports or reusing the model.
@@ -316,6 +389,14 @@ The `ExpenseEntry` class relies on the CSV loader to validate incoming data. Obj
 
 **Planned improvement:** Consider enforcing data invariants at object construction if the model is reused by other application components.
 
+### 6. Shell Environment and File Locations
+
+The wrapper assumes a Unix-style `.venv/bin/python` and a writable log beside the script. The Windows PowerShell setup above supports the direct Python CLI. Invoke the wrapper at its actual project path. A symbolic link to the script in another directory can make the wrapper look for its environment and log beside that link.
+
+### 7. Filesystem Checks and Shared Logging
+
+The log-name check treats case-only differences as collisions, even on case-sensitive filesystems. The checks happen before the log is opened and cannot prevent another process from changing a path in between. The wrapper appends to one log without rotation or locking. The file can grow over time, and concurrent runs can interleave diagnostics and outcome entries.
+
 ## Technologies and Concepts Used
 
 - Python 3 and its standard library
@@ -335,11 +416,14 @@ The `ExpenseEntry` class relies on the CSV loader to validate incoming data. Obj
 - Test-driven development (TDD)
 - AI-assisted code review
 - Git version control
+- Bash functions, argument arrays, append redirection, file descriptor cleanup, and exit-status handling
 
 ## Project Purpose
 
 This project was developed as a practical Python software engineering exercise. Its objectives are to build a functional expense-processing application, separate responsibilities into reusable modules, implement defensive input validation, and develop automated testing and packaging skills.
 
 During development, automated tests were used to verify business logic, validate CSV inputs, and reproduce and correct a confirmed surplus-field validation defect. Day 23 added the packaged `src/` layout, editable installation, package-based execution, and expanded automated verification. Day 24 added a non-interactive CLI, input-file protection, atomic report publication, and subprocess tests for the command-line workflow.
+
+Day 25 added a Bash entry point for repeatable runs. Its functions handle interpreter discovery, path checks, argument validation, Python execution, and logging. Python continues to own CSV validation, calculations, and report publication.
 
 The project demonstrates the progression from writing functional code to testing, packaging, reviewing, and improving its reliability. Further hardening is required before using the application for production financial reporting.
