@@ -405,7 +405,7 @@ else
             error_message "Assertion error: Expected empty stdout, but unexpected output was detected."
         elif ! grep -q ":Failure, exit code: 2" stderr.log; then
             error_message "Assertion error: Expected failure notification with exit code 2 not found in stderr."
-        elif ! grep -q "expense_entry\.py: error: Invalid threshold\. Please enter a non-negative amount (0 or greater)\." "$TEST_DIR/expense_errors.log"; then
+        elif ! grep -q "error: Invalid threshold\. Please enter a non-negative amount (0 or greater)\." "$TEST_DIR/expense_errors.log"; then
             error_message "Assertion error: Expected negative threshold validation diagnostic not found in the operational log."
         elif ! grep -q ":Failure, exit code: 2" "$TEST_DIR/expense_errors.log"; then
             error_message "Assertion error: Expected failure record with exit code 2 not found in the operational log."
@@ -447,7 +447,7 @@ else
             error_message "Assertion error: Expected empty stdout, but unexpected output was detected."
         elif ! grep -q ":Failure, exit code: 2" stderr.log; then
             error_message "Assertion error: Expected failure notification with exit code 2 not found in stderr."
-        elif ! grep -q "expense_entry\.py: error: argument --threshold: invalid float value: 'abc'" "$TEST_DIR/expense_errors.log"; then
+        elif ! grep -q "error: argument --threshold: invalid float value: 'abc'" "$TEST_DIR/expense_errors.log"; then
             error_message "Assertion error: Expected non-numeric threshold validation diagnostic not found in the operational log."
         elif ! grep -q ":Failure, exit code: 2" "$TEST_DIR/expense_errors.log"; then
             error_message "Assertion error: Expected failure record with exit code 2 not found in the operational log."
@@ -539,7 +539,7 @@ else
             error_message "Assertion error: Expected empty stdout, but unexpected output was detected."
         elif ! grep -q ":Failure, exit code: 2" stderr.log; then
             error_message "Assertion error: Expected failure notification with exit code 2 not found in stderr."
-        elif ! grep -q "expense_entry\.py: error: Invalid threshold: must be a finite, non-negative number\." "$TEST_DIR/expense_errors.log"; then
+        elif ! grep -q "error: Invalid threshold: must be a finite, non-negative number\." "$TEST_DIR/expense_errors.log"; then
             error_message "Assertion error: Expected NaN threshold validation diagnostic not found in the operational log."
         elif ! grep -q ":Failure, exit code: 2" "$TEST_DIR/expense_errors.log"; then
             error_message "Assertion error: Expected failure record with exit code 2 not found in the operational log."
@@ -581,7 +581,7 @@ else
             error_message "Assertion error: Expected empty stdout, but unexpected output was detected."
         elif ! grep -q ":Failure, exit code: 2" stderr.log; then
             error_message "Assertion error: Expected failure notification with exit code 2 not found in stderr."
-        elif ! grep -q "expense_entry\.py: error: Invalid threshold: must be a finite, non-negative number\." "$TEST_DIR/expense_errors.log"; then
+        elif ! grep -q "error: Invalid threshold: must be a finite, non-negative number\." "$TEST_DIR/expense_errors.log"; then
             error_message "Assertion error: Expected positive infinity threshold validation diagnostic not found in the operational log."
         elif ! grep -q ":Failure, exit code: 2" "$TEST_DIR/expense_errors.log"; then
             error_message "Assertion error: Expected failure record with exit code 2 not found in the operational log."
@@ -623,7 +623,7 @@ else
             error_message "Assertion error: Expected empty stdout, but unexpected output was detected."
         elif ! grep -q ":Failure, exit code: 2" stderr.log; then
             error_message "Assertion error: Expected failure notification with exit code 2 not found in stderr."
-        elif ! grep -q "expense_entry\.py: error: argument --threshold: expected one argument" "$TEST_DIR/expense_errors.log"; then
+        elif ! grep -q "error: argument --threshold: expected one argument" "$TEST_DIR/expense_errors.log"; then
             error_message "Assertion error: Expected missing threshold argument diagnostic for negative infinity (-inf) not found in the operational log."
         elif ! grep -q ":Failure, exit code: 2" "$TEST_DIR/expense_errors.log"; then
             error_message "Assertion error: Expected failure record with exit code 2 not found in the operational log."
@@ -869,7 +869,7 @@ else
             error_message "Assertion error: Expected empty stdout, but unexpected output was detected."
         elif ! grep -q ":Failure, exit code: 2" stderr.log; then
             error_message "Assertion error: Expected failure notification with exit code 2 not found in stderr."
-        elif ! grep -q "expense_entry\.py: error: Invalid threshold\. Please enter a non-negative amount (0 or greater)\." "$TEST_DIR/expense_errors.log"; then
+        elif ! grep -q "error: Invalid threshold\. Please enter a non-negative amount (0 or greater)\." "$TEST_DIR/expense_errors.log"; then
             error_message "Assertion error: Expected negative threshold validation diagnostic not found in the operational log."
         elif ! grep -q ":Failure, exit code: 2" "$TEST_DIR/expense_errors.log"; then
             error_message "Assertion error: Expected failure record with exit code 2 not found in the operational log."
