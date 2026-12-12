@@ -23,7 +23,7 @@ def reimbursable_total(expenses: list[ExpenseEntry]) -> tuple[float, float]:
     for item in expenses:
         if item.reimbursable is True:
             total_reimbursable += item.amount
-        elif item.reimbursable is False:
+        else:
             total_non_reimbursable += item.amount
     return (total_reimbursable, total_non_reimbursable)
 

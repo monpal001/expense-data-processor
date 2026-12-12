@@ -1,9 +1,10 @@
-import pytest
+import pytest, tempfile, os
 from expense_data_processor import expense_entry
-from expense_data_processor.expense_report import total_expenses, categories_totals, reimbursable_total, threshold_filter, report_write
+from expense_data_processor.expense_report import total_expenses, categories_totals, reimbursable_total, threshold_filter, report_write, ReportWriteError
 from expense_data_processor.expense_model import ExpenseEntry
 from datetime import datetime
 from unittest.mock import patch
+from pathlib import Path
 
 @pytest.mark.parametrize(
         "expenses,expected_total", 
@@ -41,120 +42,145 @@ from unittest.mock import patch
 def test_total_expenses(expenses, expected_total):
     assert total_expenses(expenses) == expected_total
 
-def test_multiple_expenses_same_category():
-    expense1 = ExpenseEntry('Taxi',65,'Transport',True)
-    expense2 = ExpenseEntry('Bus Ticket',15,'Transport',True)
-    expense3 = ExpenseEntry('Fuel',350,'Transport',True)
-    expenses = [expense1, expense2, expense3]
+@pytest.mark.parametrize(
+        "expenses,expected_category", 
+        [
+            (
+                [
+                    ExpenseEntry('Taxi',65,'Transport',True),
+                    ExpenseEntry('Bus Ticket',15,'Transport',True),
+                    ExpenseEntry('Fuel',350,'Transport',True)
+                ], {'Transport': 430}
+            ),
+            (
+                [
+                    ExpenseEntry('Taxi',65,'Transport',True),
+                    ExpenseEntry('Groceries',230,'Food',False),
+                    ExpenseEntry('Spotify',40,'Subscription',False)
+                ], {'Transport': 65, 'Food': 230, 'Subscription': 40}
+            ),
+            (
+                [], {}
+            ),
+            (
+                [
+                    ExpenseEntry('Taxi',65,'Transport',True),
+                    ExpenseEntry('Spotify',40,'Subscription',False),
+                    ExpenseEntry('Bus Ticket',15,'Transport',True),
+                    ExpenseEntry('ChatGPT',200,'Subscription',False),
+                    ExpenseEntry('Groceries',230,'Food',False)
+                ], {'Transport': 80, 'Subscription': 240, 'Food': 230}
+            )
+        ], 
+        ids = [
+            "same-category",
+            "different-categories",
+            "empty-list",
+            "mixed-repeated-categories"
+        ]
+    )
 
-    assert categories_totals(expenses) == {'Transport': 430}
+def test_categories_totals(expenses, expected_category):
+    assert categories_totals(expenses) == expected_category
 
-def test_expenses_different_categories():
-    expense1 = ExpenseEntry('Taxi',65,'Transport',True)
-    expense2 = ExpenseEntry('Groceries',230,'Food',False)
-    expense3 = ExpenseEntry('Spotify',40,'Subscription',False)
-    expenses = [expense1, expense2, expense3]
+@pytest.mark.parametrize(
+        "expenses,expected", 
+        [
+            (
+                [
+                    ExpenseEntry('Taxi',65,'Transport',True),
+                    ExpenseEntry('Bus Ticket',15,'Transport',True),
+                    ExpenseEntry('ChatGPT',240,'Subscription',True)
+                ], (320.0, 0.0)
+            ),
+            (
+                [
+                    ExpenseEntry('Spotify',40,'Subscription',False),
+                    ExpenseEntry('ChatGPT',200,'Subscription',False),
+                    ExpenseEntry('Groceries',230,'Food',False)
+                ], (0.0, 470.0)
+            ),
+            (
+                [
+                    ExpenseEntry('Taxi',65,'Transport',True),
+                    ExpenseEntry('Spotify',40,'Subscription',False),
+                    ExpenseEntry('Bus Ticket',15,'Transport',True),
+                    ExpenseEntry('ChatGPT',200,'Subscription',False)
+                ], (80.0, 240.0)
+            ),
+            (
+                [], (0.0, 0.0)
+            ),
+            (
+                [
+                    ExpenseEntry('Taxi',65,'Transport',True),        
+                    ExpenseEntry('Spotify',40,'Subscription',False),
+                    ExpenseEntry('Bus Ticket',15,'Transport',True),  
+                    ExpenseEntry('ChatGPT',200,'Subscription',False),
+                    ExpenseEntry('Groceries',0,'Food',False),        
+                    ExpenseEntry('Fuel',0,'Transport',True)         
+                ], (80.0, 240.0)
+            )
+        ],
+        ids = [
+            "all-reimbursable",
+            "all-non-reimbursable",
+            "mixed-expenses",
+            "empty-list",
+            "zero-value-expenses"
+        ]
+    )
 
-    assert categories_totals(expenses) == {'Transport': 65, 'Food': 230, 'Subscription': 40}
+def test_reimbursable_total(expenses, expected):
+    assert reimbursable_total(expenses) == expected
 
-def test_empty_list_category():
-    expenses = []
+@pytest.mark.parametrize(
+        "expenses,threshold,expected", 
+        [
+            (
+                [
+                    (expense1 := ExpenseEntry('ChatGPT',240,'Subscription',False)),
+                    (expense2 := ExpenseEntry('Groceries',230,'Food',False)),
+                    (expense3 := ExpenseEntry('Fuel',260,'Transport',True))
+                ], 0.0, [expense1, expense2, expense3]
+            ),
+            (
+                [
+                    ExpenseEntry('Taxi',65,'Transport',True),
+                    ExpenseEntry('Spotify',40,'Subscription',False),
+                    ExpenseEntry('Bus Ticket',15,'Transport',True)
+                ], 200.0, []
+            ),
+            (
+                [
+                    ExpenseEntry('ChatGPT',0,'Subscription',False),
+                    (expense2 := ExpenseEntry('Groceries',230,'Food',False)),
+                    (expense3 := ExpenseEntry('Fuel',260,'Transport',True)) 
+                ], 0.0, [expense2, expense3]
+            ),
+            (
+                [
+                    (expense1 := ExpenseEntry('Groceries',230,'Food',False)),
+                    ExpenseEntry('Taxi',65,'Transport',True),
+                    (expense3 := ExpenseEntry('Fuel',260,'Transport',True)),
+                    ExpenseEntry('Spotify',40,'Subscription',False)
+                ], 200.0, [expense1, expense3]
+            ),
+            (
+                [], 200.0, []
+            )
+        ], 
+        ids = [
+            "all-above-threshold",
+            "all-below-threshold",
+            "threshold-equality-boundary",
+            "mixed-threshold",
+            "empty-list"
+        ]
+    )
 
-    assert categories_totals(expenses) == {}
-
-def test_mixed_categories_repeated_entries():
-    expense1 = ExpenseEntry('Taxi',65,'Transport',True)
-    expense2 = ExpenseEntry('Spotify',40,'Subscription',False)
-    expense3 = ExpenseEntry('Bus Ticket',15,'Transport',True)
-    expense4 = ExpenseEntry('ChatGPT',200,'Subscription',False)
-    expense5 = ExpenseEntry('Groceries',230,'Food',False)
-    expenses = [expense1, expense2, expense3, expense4, expense5]
-
-    assert categories_totals(expenses) == {'Transport': 80, 'Subscription': 240, 'Food': 230}
-
-def test_expenses_reimbursable():
-    expense1 = ExpenseEntry('Taxi',65,'Transport',True)
-    expense2 = ExpenseEntry('Bus Ticket',15,'Transport',True)
-    expense3 = ExpenseEntry('ChatGPT',240,'Subscription',True)
-    expenses = [expense1, expense2, expense3]
-
-    assert reimbursable_total(expenses) == (320.0, 0.0)
-
-def test_expenses_non_reimbursable():
-    expense1 = ExpenseEntry('Spotify',40,'Subscription',False)
-    expense2 = ExpenseEntry('ChatGPT',200,'Subscription',False)
-    expense3 = ExpenseEntry('Groceries',230,'Food',False)
-    expenses = [expense1, expense2, expense3]
-
-    assert reimbursable_total(expenses) == (0.0, 470.0)
-
-def test_mixed_expenses():
-    expense1 = ExpenseEntry('Taxi',65,'Transport',True)
-    expense2 = ExpenseEntry('Spotify',40,'Subscription',False)
-    expense3 = ExpenseEntry('Bus Ticket',15,'Transport',True)
-    expense4 = ExpenseEntry('ChatGPT',200,'Subscription',False)
-    expenses = [expense1, expense2, expense3, expense4]
-
-    assert reimbursable_total(expenses) == (80.0, 240.0)
-
-def test_empty_list_reimbursable():
-    expenses = []
-
-    assert reimbursable_total(expenses) == (0.0, 0.0)
-
-def test_zero_value_expense():
-    expense1 = ExpenseEntry('Taxi',65,'Transport',True)
-    expense2 = ExpenseEntry('Spotify',40,'Subscription',False)
-    expense3 = ExpenseEntry('Bus Ticket',15,'Transport',True)
-    expense4 = ExpenseEntry('ChatGPT',200,'Subscription',False)
-    expense5 = ExpenseEntry('Groceries',0,'Food',False)
-    expense6 = ExpenseEntry('Fuel',0,'Transport',True)
-    expenses = [expense1, expense2, expense3, expense4, expense5, expense6]
-
-    assert reimbursable_total(expenses) == (80.0, 240.0)
-
-def test_above_threshold():
-    threshold = 0.0
-    expense1 = ExpenseEntry('ChatGPT',240,'Subscription',False)
-    expense2 = ExpenseEntry('Groceries',230,'Food',False)
-    expense3 = ExpenseEntry('Fuel',260,'Transport',True)
-    expenses = [expense1, expense2, expense3]
-
-    assert threshold_filter(expenses, threshold) == expenses
-
-def test_below_threshold():
-    threshold = 200.0
-    expense1 = ExpenseEntry('Taxi',65,'Transport',True)
-    expense2 = ExpenseEntry('Spotify',40,'Subscription',False)
-    expense3 = ExpenseEntry('Bus Ticket',15,'Transport',True)
-    expenses = [expense1, expense2, expense3]
-
-    assert threshold_filter(expenses, threshold) == []
-
-def test_equal_threshold():
-    threshold = 0.0
-    expense1 = ExpenseEntry('ChatGPT',0,'Subscription',False)
-    expense2 = ExpenseEntry('Groceries',230,'Food',False)
-    expense3 = ExpenseEntry('Fuel',260,'Transport',True)
-    expenses = [expense1, expense2, expense3]
-
-    assert threshold_filter(expenses, threshold) == [expense2, expense3]
-
-def test_mixed_threshold():
-    threshold = 200.0
-    expense1 = ExpenseEntry('Groceries',230,'Food',False)
-    expense2 = ExpenseEntry('Taxi',65,'Transport',True)
-    expense3 = ExpenseEntry('Fuel',260,'Transport',True)
-    expense4 = ExpenseEntry('Spotify',40,'Subscription',False)
-    expenses = [expense1, expense2, expense3, expense4]
-
-    assert threshold_filter(expenses, threshold) == [expense1, expense3]
-
-def test_empty_list_threshold():
-    threshold = 200.0
-    expenses = []
-
-    assert threshold_filter(expenses, threshold) == []
+def test_threshold_filter(expenses, threshold, expected):
+    assert threshold_filter(expenses, threshold) == expected
 
 @pytest.fixture
 def test_data(tmp_path):
@@ -300,3 +326,118 @@ def test_no_overwrite_real_file_collision(tmp_path):
     assert binary_data_output == output_file.read_bytes()
     assert set(directory_content) == set(d.iterdir())
     assert binary_data_input == input_file.read_bytes()
+
+def test_report_write_empty_matches(tmp_path):
+    d = tmp_path / "sub"
+    d.mkdir()
+    output_file = d / "output_file.txt"
+    threshold = 400
+    entries = [
+        ExpenseEntry('Groceries',230,'Food',False),
+        ExpenseEntry('Taxi',65,'Transport',True),
+        ExpenseEntry('Fuel',260,'Transport',True)
+    ]
+
+    report_write(output_file, datetime(2026, 11, 13, 14, 30, 45), entries, threshold)
+
+    assert output_file.exists()
+    lines = output_file.read_text(encoding="utf-8").splitlines()
+    assert "Selected Threshold: 400.00 MAD" in lines
+    assert "No expenses found exceeding 400.00 MAD." in lines
+    assert all("Amount (MAD)" not in line for line in lines)
+
+def test_report_write_temporary_file_creation_failure(tmp_path, monkeypatch):
+    d = tmp_path / "sub"
+    d.mkdir()
+    output_file = d / "output_file.txt"
+    threshold = 400
+    entries = [
+        ExpenseEntry('Groceries',230,'Food',False),
+        ExpenseEntry('Taxi',65,'Transport',True),
+        ExpenseEntry('Fuel',260,'Transport',True)
+    ]
+    timestamp = datetime(2026, 11, 13, 14, 30, 45)
+
+    def mock_error(*args, **kwargs):
+        raise OSError("Simulated temporary file creation failure")
+
+    with monkeypatch.context() as m:
+        m.setattr(tempfile, "NamedTemporaryFile", mock_error)
+
+        with pytest.raises(ReportWriteError) as exc_info:
+            report_write(output_file, timestamp, entries, threshold)
+
+    assert str(exc_info.value) == f"Failed to generate or save the expense report to '{output_file}': Simulated temporary file creation failure"
+    assert isinstance(exc_info.value.__cause__, OSError)
+    assert not output_file.exists()
+    assert not any(d.iterdir())
+
+def test_report_write_preserves_primary_error_on_cleanup_failure(tmp_path, monkeypatch):
+    d = tmp_path / "sub"
+    d.mkdir()
+    output_file = d / "output_file.txt"
+    threshold = 400
+    entries = [
+        ExpenseEntry('Groceries',230,'Food',False),
+        ExpenseEntry('Taxi',65,'Transport',True),
+        ExpenseEntry('Fuel',260,'Transport',True)
+    ]
+    timestamp = datetime(2026, 11, 13, 14, 30, 45)
+
+    def mock_sync(*args, **kwargs):
+        raise OSError("Simulated file synchronization failure")
+
+    def mock_unlink(*args, **kwargs):
+        raise OSError("Simulated temporary file cleanup failure")
+
+    with monkeypatch.context() as m:
+        m.setattr(os, "fsync", mock_sync)
+        m.setattr(Path, "unlink", mock_unlink)
+
+        with pytest.raises(ReportWriteError) as exc_info:
+            report_write(output_file, timestamp, entries, threshold)
+
+    assert str(exc_info.value) == f"Failed to generate or save the expense report to '{output_file}': Simulated file synchronization failure"
+    assert isinstance(exc_info.value.__cause__, OSError)
+    assert "Simulated file synchronization failure" in str(exc_info.value.__cause__)
+    assert not output_file.exists()
+    files = list(d.iterdir())
+    assert len(files) == 1
+    assert files[0].is_file()
+    assert files[0] != output_file
+
+def test_report_write_cleanup_failure_after_successful_publication(tmp_path, monkeypatch):
+    d = tmp_path / "sub"
+    d.mkdir()
+    output_file = d / "output_file.txt"
+    threshold = 400
+    entries = [
+        ExpenseEntry('Groceries',230,'Food',False),
+        ExpenseEntry('Taxi',65,'Transport',True),
+        ExpenseEntry('Fuel',260,'Transport',True)
+    ]
+    timestamp = datetime(2026, 11, 13, 14, 30, 45)
+
+    def mock_unlink(*args, **kwargs):
+        raise OSError("Simulated temporary file cleanup failure")
+
+    with monkeypatch.context() as m:
+        m.setattr(Path, "unlink", mock_unlink)
+
+        with pytest.raises(ReportWriteError) as exc_info:
+            report_write(output_file, timestamp, entries, threshold)
+
+    files = list(d.iterdir())
+    assert len(files) == 2
+    for file in files:
+        assert file.is_file()
+        if file == output_file:
+            pass
+        else:
+            temp_file = file
+
+    assert str(exc_info.value) == f"Failed to clean up temporary report file '{temp_file}': Simulated temporary file cleanup failure"
+    assert isinstance(exc_info.value.__cause__, OSError)
+    lines = output_file.read_text(encoding="utf-8").splitlines()
+    assert "The grand total is 555.00 MAD" in lines
+    assert os.path.samefile(output_file, temp_file)
