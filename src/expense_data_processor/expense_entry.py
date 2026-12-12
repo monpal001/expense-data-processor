@@ -2,9 +2,6 @@ import sys, math, argparse, os
 from . import expense_report, expense_csv
 from datetime import datetime
 
-os.path.exists
-os.stat
-
 parser = argparse.ArgumentParser(
     description="Process business expenses from a CSV file and generate a detailed report."
 )

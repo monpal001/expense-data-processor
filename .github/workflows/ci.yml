@@ -1,0 +1,118 @@
+name: Expense Data Processor CI
+
+on: 
+  pull_request: 
+    branches: 
+      - main
+  
+  workflow_dispatch: 
+
+permissions: 
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  python-checks:
+    runs-on: ${{ matrix.os }}
+    continue-on-error: false
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.12", "3.13", "3.14", "3.15"]
+
+    steps:
+      - name: Retrieve repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configure Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Verify Interpreter
+        run: python --version
+
+      - name: Install Dependencies
+        id: install_deps
+        run: python -m pip install -r requirements.txt
+
+      - name: Install Editable package
+        id: install_pkg
+        run: python -m pip install -e .
+
+      - name: MyPy
+        run: python -m mypy src/
+
+      - name: Pytest and coverage
+        if: ${{ !cancelled() && steps.install_deps.outcome == 'success' && steps.install_pkg.outcome == 'success' }}
+        run: python -m pytest --cov=src/ --cov-branch --cov-report=term-missing --cov-fail-under=90
+
+
+  shell-checks:
+    runs-on: ${{ matrix.os }}
+    continue-on-error: false
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python-version: ["3.12", "3.13", "3.14", "3.15"]
+
+    steps:
+      - name: Retrieve Repository
+        id: retrieval
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      
+      - name: Configure Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Verify Interpreter
+        run: python --version
+
+      - name: Create Virtual environment
+        id: create_venv
+        run: python -m venv .venv
+
+      - name: Install Editable package
+        id: install_pkg
+        run: .venv/bin/python -m pip install -e .
+
+      - name: Prepare ShellCheck
+        if: ${{ !cancelled() && matrix.os == 'macos-latest' && steps.retrieval.outcome == 'success' }}
+        run: brew install shellcheck
+
+      - name: Verify ShellCheck
+        if: ${{ !cancelled() && steps.retrieval.outcome == 'success' }}
+        id: verify_sc
+        run: shellcheck --version
+
+      - name: Validate Bash syntax wrapper
+        if: ${{ !cancelled() && steps.retrieval.outcome == 'success' }}
+        run: bash -n ./run_expense_report.sh
+      
+      - name: Validate Bash syntax regression suite
+        if: ${{ !cancelled() && steps.retrieval.outcome == 'success' }}
+        run: bash -n ./regression_tests.sh
+
+      - name: ShellCheck wrapper
+        if: ${{ !cancelled() && steps.verify_sc.outcome == 'success' }}
+        run: shellcheck ./run_expense_report.sh
+
+      - name: ShellCheck regression suite
+        if: ${{ !cancelled() && steps.verify_sc.outcome == 'success' }}
+        run: shellcheck ./regression_tests.sh
+
+      - name: Shell regression tests
+        if: ${{ !cancelled() && steps.create_venv.outcome == 'success' && steps.install_pkg.outcome == 'success' }}
+        run: ./regression_tests.sh

@@ -1,8 +1,9 @@
 import pytest, sys, subprocess, os
-from expense_data_processor import expense_entry
+from expense_data_processor import expense_entry, expense_csv
 from expense_data_processor.expense_model import ExpenseEntry
 from datetime import datetime
 from unittest.mock import patch
+from pathlib import Path
 
 def test_mock_main(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["/src/expense_data_processor/expense_entry.py", "--input", "expenses.csv", "--output", "report.txt", "--threshold", "400", "--overwrite"])
@@ -442,4 +443,169 @@ def test_overwrite_rejects_identical_input_output(tmp_path):
     assert "Input and output paths refer to the same file." in result.stderr
     assert "Traceback (most recent call last)" not in result.stderr
     assert result.stdout == ""
+    assert binary_data_input == input_file.read_bytes()
+
+def csv_preparation(tmp_path):
+    d = tmp_path / "sub"
+    d.mkdir()
+    input_file = d / "expenses.csv"
+    output_file = d / "output_file.txt"
+    input_file.write_text(
+        "description,amount,category,reimbursable\n"
+        "Spotify,40,Subscription,False\n"
+        "Taxi,65,Transport,True\n"
+        "Groceries,230,Food,False\n", encoding="utf-8")
+    binary_data_input = input_file.read_bytes()
+
+    return input_file, output_file, binary_data_input
+
+def samefile_exception(exception, input_file, output_file):
+    original_samefile = os.path.samefile
+    def mock_error(f1, f2):
+        if f1 == str(input_file) and f2 == str(output_file):
+            raise exception
+        else:
+            return original_samefile(f1, f2)
+
+    return mock_error
+
+def stat_exception(exception, input_file):
+    original_stat = os.stat
+    def mock_process(f1, *args, **kwargs):
+        if f1 == str(input_file):
+            raise exception
+        else:
+            return original_stat(f1, *args, **kwargs)
+
+    return mock_process
+
+def cli_builder(input_file, output_file):
+    return [
+        '/src/expense_data_processor/expense_entry.py',
+        '--input', str(input_file),
+        '--output', str(output_file)
+    ]
+
+@pytest.mark.parametrize(
+        "samefile_error,stat_error,template", 
+        [
+            (
+                FileNotFoundError,
+                PermissionError("Permission denied while accessing input file"), 
+                "Permission denied while accessing input file '{filename}'.\n"
+            ),
+            (
+                FileNotFoundError,
+                OSError("Simulated filesystem error"),
+                "Unable to inspect input file '{filename}': Simulated filesystem error\n"
+            ),
+            (
+                OSError("Simulated filesystem error"),
+                None,
+                "Unable to verify input and output file identity: Simulated filesystem error\n"
+            )
+        ], 
+        ids = [
+            "input-permission-denied",
+            "input-inspection-oserror",
+            "filesystem-identity-oserror"
+        ]
+        )
+
+def test_filesystem_inspection_errors(tmp_path, samefile_error, stat_error, template, monkeypatch, capsys): 
+    data = csv_preparation(tmp_path)
+
+    (input_file, output_file, binary_data_input) = data
+
+    cli_build = cli_builder(input_file, output_file)
+
+    mock_error = samefile_exception(samefile_error, input_file, output_file)
+
+    mock_process = stat_exception(stat_error, input_file)
+
+    with monkeypatch.context() as m:
+        m.setattr(sys, 'argv', cli_build)
+        m.setattr(os.path, "samefile", mock_error)
+        if stat_error is not None:
+            m.setattr(os, "stat", mock_process)
+
+        with pytest.raises(SystemExit) as exc_info:
+            expense_entry.main()
+
+    captured = capsys.readouterr()
+
+    assert exc_info.value.code == 1
+    assert captured.out == ""
+    assert captured.err == template.format(filename=input_file)
+    assert not output_file.exists()
+    assert binary_data_input == input_file.read_bytes()
+
+@pytest.mark.parametrize(
+        "threshold", [
+            "inf",
+            "NaN"
+        ],
+        ids = ["infinity", "Not a Number"]
+    )
+
+def test_non_finite_threshold_rejection(tmp_path, monkeypatch, threshold, capsys):
+    d = tmp_path / "sub"
+    d.mkdir()
+    input_file = d / "expenses.csv"
+    output_file = d / "output_file.txt"
+    input_file.write_text(
+        "description,amount,category,reimbursable\n"
+        "Spotify,40,Subscription,False\n"
+        "Taxi,65,Transport,True\n"
+        "Groceries,230,Food,False\n", encoding="utf-8")
+    binary_data_input = input_file.read_bytes()
+
+    monkeypatch.setattr(
+        sys, 'argv', 
+        [
+            '/src/expense_data_processor/expense_entry.py', 
+            '--input', str(input_file), 
+            '--output', str(output_file), 
+            '--threshold', threshold
+        ])
+
+    with pytest.raises(SystemExit) as exc_info:
+        expense_entry.main()
+
+    captured = capsys.readouterr()
+
+    assert exc_info.value.code == 2
+    assert captured.out == ""
+    assert "Invalid threshold: must be a finite, non-negative number." in captured.err 
+    assert not output_file.exists()
+    assert binary_data_input == input_file.read_bytes()
+
+def test_oserror_reading_csv(tmp_path, monkeypatch, capsys):
+    d = tmp_path / "sub"
+    d.mkdir()
+    input_file = d / "expenses.csv"
+    output_file = d / "output_file.txt"
+    input_file.write_text(
+        "description,amount,category,reimbursable\n"
+        "Spotify,40,Subscription,False\n"
+        "Taxi,65,Transport,True\n"
+        "Groceries,230,Food,False\n", encoding="utf-8")
+    binary_data_input = input_file.read_bytes()
+
+    def mock_error(f1):
+        raise OSError("Simulated filesystem error")
+
+    with monkeypatch.context() as m:
+        m.setattr(sys, 'argv', ['/src/expense_data_processor/expense_entry.py', '--input', str(input_file), '--output', str(output_file)])
+        m.setattr(expense_csv, "csv_instances", mock_error)
+    
+        with pytest.raises(SystemExit) as exc_info:
+            expense_entry.main()
+    
+    captured = capsys.readouterr()
+
+    assert exc_info.value.code == 1
+    assert captured.out == ""
+    assert captured.err == f"Error: Unable to read the CSV file '{input_file}': Simulated filesystem error\n"
+    assert not output_file.exists()
     assert binary_data_input == input_file.read_bytes()

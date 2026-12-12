@@ -12,3 +12,5 @@ where = ["src"]
 include = ["expense_data_processor*"]
 [tool.mypy]
 mypy_path = "src"
+[tool.coverage.run]
+patch = ["subprocess"]
