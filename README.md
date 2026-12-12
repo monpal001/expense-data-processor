@@ -1,10 +1,12 @@
 # Expense Data Processor
 
+[![Expense Data Processor CI](https://github.com/monpal001/expense-data-processor/actions/workflows/ci.yml/badge.svg)](https://github.com/monpal001/expense-data-processor/actions/workflows/ci.yml)
+
 A Python application that reads business expenses from a CSV file, validates expense records, calculates financial summaries, and generates a formatted text report.
 
-The project demonstrates Python fundamentals, object-oriented programming, modular application design, input validation, automated testing, and Python packaging.
+The project demonstrates modular Python application design, defensive input validation, automated testing, packaging, Bash automation, and cross-platform continuous integration (CI).
 
-**Last updated:** November 28, 2026 — Day 25 Bash automation and operational logging.
+**Last updated:** December 12, 2026 — Day 26 cross-platform CI and automated quality enforcement.
 
 ## Features
 
@@ -19,28 +21,43 @@ The project demonstrates Python fundamentals, object-oriented programming, modul
 - Publish the completed report atomically, protect the input file, and require explicit permission to replace an existing report.
 - Verify calculations, CSV validation, report timestamps, and CLI behavior with unit and subprocess integration tests.
 - Install the application as a package and run it using Python's `-m` option.
-- Run the same Python application through a Bash wrapper that selects the project interpreter and appends diagnostics and outcomes to a project log.
+- Run the same Python application through a Bash wrapper that selects the project interpreter and appends diagnostics and outcomes to an operational log.
+- Verify wrapper behavior with 30 automated Bash regression tests.
+- Enforce Python tests, branch-aware coverage, static analysis, Bash syntax validation and ShellCheck through GitHub Actions.
 
 ## Requirements
 
-- Python 3 (the documented development environment used Python 3.12.10).
+- Python 3.12 or newer, with Python 3.12–3.15 tested by CI (local development uses Python 3.12.10).
 - `pip` for installation.
-- `pytest` and `mypy` for development and verification.
+- Development tools: `pytest`, `mypy`, `pytest-cov` and `coverage`, pinned in `requirements.txt`.
+- Bash and ShellCheck for Unix shell verification.
+
+| Platform | Python CLI | Bash wrapper and regression suite |
+|---|---|---|
+| Linux (Ubuntu) | Tested | Tested |
+| macOS | Tested | Tested |
+| Windows | Tested | Not included in the supported shell configuration |
+
+CI tests the listed platforms with each Python version from 3.12 through 3.15. Newer versions are not yet verified.
 
 The application has no third-party runtime dependencies. It uses Python's standard library, including `argparse`, `csv`, `math`, `datetime`, and `os`. Build and development tools are separate from runtime dependencies.
 
-The optional shell wrapper requires Bash, the standard Unix utilities `dirname`, `date`, and `tee`, and an executable Python interpreter at `.venv/bin/python` beside the script. Install the package in that environment using the installation steps below. The wrapper must be able to create or append to `expense_errors.log` in the project directory. ShellCheck is a development tool for checking the wrapper.
+The optional shell wrapper requires Bash, the standard Unix utilities `dirname`, `date`, and `tee`, and an executable Python interpreter at `.venv/bin/python` beside the script. Install the package in that environment using the installation steps below. The wrapper must be able to create or append to `expense_errors.log` beside the script. ShellCheck is a development tool for checking both shell scripts.
 
 ## Project Structure
 
 The application uses a `src/` package layout. Key files and directories are:
 
 ```text
-day20_expense_data_processor/
+expense-data-processor/
+├── .github/
+│   └── workflows/
+│       └── ci.yml              # Cross-platform CI
+├── .gitignore
 ├── pyproject.toml
+├── requirements.txt            # Pinned development dependencies
 ├── run_expense_report.sh       # Bash entry point
-├── .venv/bin/python           # Local interpreter created during setup
-├── expense_errors.log         # Operational log created when needed
+├── regression_tests.sh         # Automated shell regression suite
 ├── src/
 │   └── expense_data_processor/
 │       ├── __init__.py
@@ -49,6 +66,9 @@ day20_expense_data_processor/
 │       ├── expense_model.py
 │       └── expense_report.py
 ├── tests/
+│   ├── test_expense_csv.py
+│   ├── test_expense_entry.py
+│   └── test_expense_report.py
 ├── expenses.csv                # Sample input for the commands below
 └── README.md
 ```
@@ -58,6 +78,10 @@ day20_expense_data_processor/
 | File or directory | Responsibility |
 |---|---|
 | `pyproject.toml` | Package metadata, build configuration, and tool configuration |
+| `requirements.txt` | Pinned development dependencies |
+| `.github/workflows/ci.yml` | Cross-platform quality-check workflow |
+| `.gitignore` | Excludes local environments, cache files, coverage data, packaging artifacts and generated output |
+| `regression_tests.sh` | Isolated shell regression tests, fixture creation, assertions, cleanup and aggregate exit status |
 | `run_expense_report.sh` | Locates the project interpreter, checks arguments and paths, runs Python, and logs the outcome |
 | `src/expense_data_processor/__init__.py` | Identifies the application package |
 | `src/expense_data_processor/expense_entry.py` | Command-line parsing, path checks, and application workflow |
@@ -104,11 +128,14 @@ This installs the package in editable mode using `pyproject.toml`. Changes to ap
 
 ### 3. Install Development Tools
 
-To run the tests and type checks:
+To run the tests, coverage measurement and type checks, install the pinned development dependencies:
 
 ```bash
-python -m pip install pytest mypy
+python -m pip install -r requirements.txt
+python -m pip check
 ```
+
+Install ShellCheck separately using a distribution appropriate for your operating system if you want to run the shell static analysis locally. The Bash wrapper uses the Unix virtual environment created in step 1; the direct Python CLI can also run on Windows. Virtual environments and other generated files are not tracked by Git; recreate the environment after cloning.
 
 ## Input Format
 
@@ -176,7 +203,7 @@ To display the command-line help, run:
 python -m expense_data_processor.expense_entry --help
 ```
 
-### Day 25 Bash Wrapper
+### Bash Wrapper
 
 From the project root, use `./run_expense_report.sh INPUT.csv OUTPUT.txt [THRESHOLD] [--overwrite]`. Supply two to four arguments. The input and output paths must be nonempty. Give the threshold as a positional value in MAD. Python checks that it is numeric, finite, and at least zero. If supplied, `--overwrite` must be last.
 
@@ -190,12 +217,12 @@ From the project root, use `./run_expense_report.sh INPUT.csv OUTPUT.txt [THRESH
 The wrapper locates its own directory and invokes that directory's `.venv/bin/python` directly. Once the package is installed there, you can run the wrapper without activating the environment. Relative input and output paths resolve from your current directory. For example, from a directory containing `November expenses.csv`, substitute the actual path to your project below.
 
 ```bash
-"/path/to/day20_expense_data_processor/run_expense_report.sh" "November expenses.csv" "November report.txt"
+"/path/to/expense-data-processor/run_expense_report.sh" "November expenses.csv" "November report.txt"
 ```
 
 ### Operational Logging
 
-Every run that reaches Python opens `expense_errors.log` beside the wrapper in append mode. The wrapper sends Python's stdout and stderr to that file. After Python exits, the wrapper records its status, appends a timestamped outcome, and closes the log descriptor. A logged success is also printed to stdout. A logged failure is summarized on stderr with the Python exit code. To diagnose a failed run, read the lines immediately before its failure summary.
+Every run that reaches Python opens `expense_errors.log` beside the wrapper in append mode, regardless of the working directory. The wrapper sends Python's stdout and stderr to that file. After Python exits, the wrapper records its status, appends a timestamped outcome, and closes the log descriptor. A logged success is also printed to stdout. A logged failure is summarized on stderr with the Python exit code. To diagnose a failed run, read the lines immediately before its failure summary.
 
 ```bash
 # Run from the project root, including after a run started elsewhere.
@@ -230,7 +257,7 @@ If Python exits unsuccessfully, the wrapper preserves its original nonzero statu
 
 ## Generated Report
 
-The generated report includes a generation timestamp and four main sections:
+The generated report includes a generation timestamp and five numbered sections:
 
 ### 1. Grand Total
 
@@ -244,9 +271,13 @@ Groups expenses by category and calculates the amount spent in each category.
 
 Lists expenses whose amounts exceed the user-defined threshold, including relevant information such as descriptions, amounts, and categories. Expenses equal to the threshold are excluded.
 
-### 4. Reimbursable and Non-Reimbursable Totals
+### 4. Reimbursable Expenses Summary
 
-Calculates separate totals for expenses marked as reimbursable and non-reimbursable.
+Calculates the total of expenses marked as reimbursable.
+
+### 5. Non-Reimbursable Expenses Summary
+
+Calculates the total of expenses marked as non-reimbursable.
 
 Monetary values are displayed in MAD with two decimal places. For the example CSV, the grand total is 584.00 MAD, of which 314.00 MAD is reimbursable and 270.00 MAD is non-reimbursable.
 
@@ -291,7 +322,7 @@ Expected write and publication failures are reported through `ReportWriteError`.
 
 The project uses `pytest`. Run the following commands from the project root with the package and development tools installed in the active environment.
 
-### Test Coverage
+### Python Tests
 
 The suite covers:
 
@@ -318,7 +349,7 @@ Tests use parameterization, fixtures, temporary files, exception assertions, and
 python -m pytest -v
 ```
 
-**Verified Day 24 result (November 20, 2026):** 66 passed in 3.49s.
+**Verified Day 26 result:** 76 tests passed.
 
 ### Static Type Checking
 
@@ -328,7 +359,7 @@ Run mypy against the application source:
 python -m mypy src
 ```
 
-Verified Day 24 output:
+Verified Day 26 output:
 
 ```text
 Success: no issues found in 5 source files
@@ -343,17 +374,86 @@ mypy_path = "src"
 
 Use the same virtual environment for installation, execution, testing, and type checking. Passing tests and static analysis checks do not guarantee the absence of untested defects.
 
-### Day 25 Verification Results
+### Coverage Measurement and Enforcement
+
+Measure statement and branch coverage of the application source:
+
+```bash
+python -m pytest --cov=src/ --cov-branch --cov-report=term-missing --cov-fail-under=90
+```
+
+The same command runs in CI. It reports uncovered statements and branches and returns a nonzero exit status if coverage is below 90%. A failed test also produces a failing result regardless of coverage. Coverage configuration in `pyproject.toml` enables coverage collection in Python subprocesses so that CLI integration tests contribute to the report.
+
+The complete 76-test suite achieved 100% statement and branch coverage in local verification. The 90% threshold is an enforced minimum, not a claim that every input or failure mode is tested.
+
+### Bash Syntax and Static Analysis
+
+Run from the project root on Linux or macOS:
+
+```bash
+bash -n ./run_expense_report.sh
+bash -n ./regression_tests.sh
+
+shellcheck ./run_expense_report.sh
+shellcheck ./regression_tests.sh
+```
+
+Syntax validation checks whether Bash can parse each script. ShellCheck detects common shell programming problems without executing the scripts.
+
+### Shell Regression Tests
+
+With the project virtual environment created and the application installed:
+
+```bash
+./regression_tests.sh
+```
+
+The suite runs 30 cases in isolated temporary directories and subshells. It creates local fixtures, checks command exit statuses, stdout, stderr, operational logging, report output, interpreter validation, input preservation, overwrite behavior and filesystem safeguards. Cleanup is verified after each test. The suite aggregates results and exits with status 1 when a test fails, or 0 when every test passes.
+
+### Day 26 Verification Results
 
 | Check | Recorded result |
 |---|---|
-| Manual shell regression checks | 29 of 29 passed |
-| Python tests · `python -m pytest -q` | 66 passed in 2.48s |
-| Python type checking · `python -m mypy src` | Success: no issues found in 5 source files |
-| ShellCheck 0.11.0 · `shellcheck run_expense_report.sh` | Clean, zero diagnostics |
-| Native Bash syntax · `/bin/bash -n run_expense_report.sh` | Clean, exit status 0 |
+| Python tests | 76 passed |
+| Statement and branch coverage | 100% locally |
+| Minimum coverage gate | 90%; deliberately incomplete test run rejected |
+| MyPy | No issues found in 5 source files |
+| Bash syntax | Both scripts passed |
+| ShellCheck | Both scripts passed |
+| Automated shell regression suite | 30 of 30 passed |
+| Cross-platform CI | 20 of 20 job instances passed |
 
-The manual checks covered argument handling, filesystem collisions, running from another directory, quoted paths containing spaces, and preservation of log history. Fault-injection checks on a temporary copy of the wrapper forced the final log write to fail after Python exited. The observed wrapper statuses were `1` after a successful report, `1` after an application failure, and `2` after a Python argument error.
+## Continuous Integration
+
+The workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pull requests targeting `main` and supports manual execution through GitHub Actions once available on the default branch.
+
+The workflow contains two independent matrix jobs:
+
+| Job | Platforms | Python versions | Instances | Checks |
+|---|---|---|---:|---|
+| `python-checks` | Ubuntu, macOS, Windows | 3.12, 3.13, 3.14, 3.15 | 12 | Python version, dependency and package installation, MyPy, Pytest and coverage |
+| `shell-checks` | Ubuntu, macOS | 3.12, 3.13, 3.14, 3.15 | 8 | Python version, project virtual environment, editable installation, Bash syntax, ShellCheck and shell regression tests |
+| **Total** | | | **20** | |
+
+Each matrix instance uses its own runner. Python checks use the configured runner interpreter; shell checks install the application in `.venv`, as required by the wrapper.
+
+Both jobs use `fail-fast: false` and do not tolerate job failures. Independent checks continue when their prerequisites are available, even if another check has failed. The workflow reports unsuccessful checks through their actual exit statuses.
+
+The workflow uses read-only repository permissions and disables retention of checkout credentials.
+
+### Protected Main Branch
+
+The active **Main Branch Protection and CI Enforcement** ruleset requires changes to `main` to go through pull requests, requires the 20 CI checks to pass, and requires the source branch to be up to date before merging. It also blocks force pushes and restricts deletion of `main`. No bypass actors are configured.
+
+Quality-gate enforcement was verified by deliberately breaking a Python test assertion and then restoring it:
+
+| Scenario | Passed CI instances | Failed CI instances | Merge allowed |
+|---|---:|---:|---|
+| Baseline | 20 | 0 | Yes |
+| Intentional Python test failure | 8 | 12 | No |
+| Correct test restored | 20 | 0 | Yes |
+
+This verifies that successful coverage alone is insufficient when functional tests fail and that the independent shell jobs continue to execute.
 
 ## Known Limitations
 
@@ -391,7 +491,7 @@ The `ExpenseEntry` class relies on the CSV loader to validate incoming data. Obj
 
 ### 6. Shell Environment and File Locations
 
-The wrapper assumes a Unix-style `.venv/bin/python` and a writable log beside the script. The Windows PowerShell setup above supports the direct Python CLI. Invoke the wrapper at its actual project path. A symbolic link to the script in another directory can make the wrapper look for its environment and log beside that link.
+The wrapper assumes a Unix-style `.venv/bin/python` beside the script and a writable log beside the script. The Windows PowerShell setup above supports the direct Python CLI. Invoke the wrapper at its actual project path. A symbolic link to the script in another directory can make the wrapper look for its environment and log beside that link.
 
 ### 7. Filesystem Checks and Shared Logging
 
@@ -417,6 +517,11 @@ The log-name check treats case-only differences as collisions, even on case-sens
 - AI-assisted code review
 - Git version control
 - Bash functions, argument arrays, append redirection, file descriptor cleanup, and exit-status handling
+- Shell regression testing and ShellCheck
+- Statement and branch coverage with pytest-cov and coverage.py
+- YAML, GitHub Actions, cross-platform matrix strategies and conditional execution
+- Least-privilege workflow permissions and required CI status checks
+- Git history extraction, repository isolation and secret scanning
 
 ## Project Purpose
 
@@ -425,5 +530,7 @@ This project was developed as a practical Python software engineering exercise. 
 During development, automated tests were used to verify business logic, validate CSV inputs, and reproduce and correct a confirmed surplus-field validation defect. Day 23 added the packaged `src/` layout, editable installation, package-based execution, and expanded automated verification. Day 24 added a non-interactive CLI, input-file protection, atomic report publication, and subprocess tests for the command-line workflow.
 
 Day 25 added a Bash entry point for repeatable runs. Its functions handle interpreter discovery, path checks, argument validation, Python execution, and logging. Python continues to own CSV validation, calculations, and report publication.
+
+Day 26 added automated shell regression tests, expanded the Python suite, established coverage enforcement and cross-platform CI, and verified branch protection through an intentional failure and recovery. The project was extracted into a standalone repository with independent dependencies and a clean development history.
 
 The project demonstrates the progression from writing functional code to testing, packaging, reviewing, and improving its reliability. Further hardening is required before using the application for production financial reporting.
