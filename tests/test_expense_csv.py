@@ -39,7 +39,7 @@ def test_empty_csv_raises_validation_error(tmp_path):
     with pytest.raises(CSVValidationError) as exc_info:
         csv_instances(p)
 
-    assert not str(exc_info.value) == f"{p} is empty or missing its header row. Please add the required column headers and try again."
+    assert str(exc_info.value) == f"{p} is empty or missing its header row. Please add the required column headers and try again."
 
 def test_csv_without_records_raises_validation_error(tmp_path):
     d = tmp_path / "sub"
